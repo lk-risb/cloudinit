@@ -1,0 +1,5 @@
+title = "cloudinit gitleaks config"
+
+# The maintained default rules. No exceptions: the tests use made-up codes that no rule matches.
+[extend]
+useDefault = true

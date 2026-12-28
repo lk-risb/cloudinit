@@ -1,0 +1,14 @@
+[Unit]
+Description=Join NetBird with the first-boot setup key (waits until it is joined)
+After=network-online.target
+Wants=network-online.target
+Before=multi-user.target
+ConditionPathExists=/root/.netbird-setup-key
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/efdi-join-mesh.sh
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target

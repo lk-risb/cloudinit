@@ -1,0 +1,15 @@
+# The first join (efdi-join.sh). A failure (no network, the join name not there yet) is tried again for ever and holds up nothing:
+# not a oneshot, nothing is ordered after it, and it does not wait for the network to be up (the console shows the name at once).
+[Unit]
+Description=Join through the join service (tried again until it succeeds)
+ConditionPathExists=!/etc/efdi/joined
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/local/sbin/efdi-join
+Restart=on-failure
+RestartSec=30
+RuntimeMaxSec=1800
+
+[Install]
+WantedBy=multi-user.target

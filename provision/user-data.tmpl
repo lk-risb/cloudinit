@@ -1,0 +1,39 @@
+#cloud-config
+# First-boot seed for a Debian 13 cloud image. Rendered by make-seed.sh (placeholders between two @ signs); secrets are never in the repository.
+# It only makes the machine reachable: the `debian` user with the operator's key and passwordless sudo, security updates, and (optionally)
+# the NetBird join.
+hostname: @HOSTNAME@
+manage_etc_hosts: true
+timezone: @TIMEZONE@
+users:
+  - name: debian
+    gecos: "@LABEL@"
+    groups: [sudo]
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: true
+    ssh_authorized_keys:
+      - @SSH_PUBKEY@
+ssh_pwauth: false
+disable_root: true
+package_update: true
+packages: [openssh-server, sudo, python3, curl, ca-certificates, gnupg, git, unattended-upgrades]
+write_files:
+  - path: /usr/local/sbin/efdi-join-mesh.sh
+    permissions: "0700"
+    content: |
+@JOIN_SCRIPT@
+  - path: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+  - path: /etc/systemd/system/efdi-join-mesh.service
+    content: |
+@UNIT@
+@NETBIRD_KEY_FILE@
+runcmd:
+  - [systemctl, enable, --now, ssh]
+  # A unit, not a direct call: runcmd runs once per instance, and a machine that powered off unjoined must try again on the next boot.
+  - [systemctl, daemon-reload]
+  - [systemctl, enable, --now, efdi-join-mesh.service]
+  - [sh, -c, "echo '@HOSTNAME@ provisioned by @LABEL@ seed' > /etc/motd"]

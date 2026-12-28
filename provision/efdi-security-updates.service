@@ -1,0 +1,16 @@
+# For --offline installs: the DVD-1 image has no unattended-upgrades. Installs it at the first boot that reaches the Debian mirror.
+[Unit]
+Description=Install automatic security updates (retried until the package mirror is reachable)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=!/usr/bin/unattended-upgrade
+StartLimitIntervalSec=0
+
+[Service]
+Environment=DEBIAN_FRONTEND=noninteractive
+ExecStart=/bin/sh -c 'apt-get update && apt-get install -y unattended-upgrades'
+Restart=on-failure
+RestartSec=600
+
+[Install]
+WantedBy=multi-user.target

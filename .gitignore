@@ -1,0 +1,11 @@
+__pycache__/
+.pytest_cache/
+.venv/
+docs/COMMIT_MSG.txt
+# built images can hold a setup key and a password hash
+*.iso
+# network boot folder of make-pxe.sh --batch (its preseed holds the join code) and what goes into it
+/pxe*/
+code.txt
+netboot.tar.gz
+SHA256SUMS

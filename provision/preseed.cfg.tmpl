@@ -1,0 +1,76 @@
+# Unattended Debian 13 install. Rendered by make-installer.sh (placeholders between two @ signs).
+# THIS ERASES THE WHOLE DISK @DISK@ WITHOUT ASKING. It makes the machine reachable: user `debian`, the operator's key, passwordless sudo,
+# security updates, and an optional join on the first boot (make-installer.sh --join).
+d-i debian-installer/locale string en_US.UTF-8
+d-i keyboard-configuration/xkb-keymap select us
+d-i time/zone string @TIMEZONE@
+d-i clock-setup/utc boolean true
+d-i clock-setup/ntp boolean true
+
+# Missing firmware (a Wi-Fi or Bluetooth chip the image has no firmware for): load what the stick carries and go on, never ask. Without this the
+# installer stopped on "Load missing firmware from removable media?" on real hardware (2026-11-19); nothing here needs those chips.
+d-i hw-detect/load_firmware boolean true
+@NETWORK@
+d-i netcfg/get_hostname string @HOSTNAME@
+d-i netcfg/get_domain string
+d-i netcfg/hostname string @HOSTNAME@
+
+d-i mirror/country string manual
+d-i mirror/http/hostname string deb.debian.org
+d-i mirror/http/directory string /debian
+d-i mirror/http/proxy string
+
+# No root login and no SSH password login: the way in is the operator's SSH key. `debian` has a password only when the operator gave a hash
+# (--console-password-hash-file); it then works at the keyboard and screen only (a break-glass).
+d-i passwd/root-login boolean false
+d-i passwd/make-user boolean true
+d-i passwd/user-fullname string @LABEL@
+d-i passwd/username string debian
+d-i passwd/user-password-crypted password @PASSWORD_CRYPTED@
+
+# Guided, whole disk, LVM, all files in one partition, the whole volume group (max), VG named <hostname>-vg.
+d-i partman-auto/disk string @DISK@
+d-i partman-auto/method string lvm
+d-i partman-auto-lvm/new_vg_name string @HOSTNAME@-vg
+d-i partman-auto-lvm/guided_size string max
+d-i partman-auto/choose_recipe select atomic
+d-i partman-lvm/device_remove_lvm boolean true
+d-i partman-lvm/confirm boolean true
+d-i partman-lvm/confirm_nooverwrite boolean true
+d-i partman-md/device_remove_md boolean true
+d-i partman-partitioning/confirm_write_new_label boolean true
+d-i partman/choose_partition select finish
+d-i partman/confirm boolean true
+d-i partman/confirm_nooverwrite boolean true
+
+# Software: only the SSH server and the standard system utilities plus the tools the first boot needs.
+tasksel tasksel/first multiselect ssh-server, standard
+# dhcpcd-base: the DHCP client for wired-dhcp.sh (late_command); it keeps waiting for a cable instead of giving up.
+d-i pkgsel/include string sudo vim curl python3 ca-certificates gnupg git dhcpcd-base unattended-upgrades
+# Security updates on (no automatic reboot).
+d-i pkgsel/update-policy select unattended-upgrades
+d-i pkgsel/upgrade select full-upgrade
+popularity-contest popularity-contest/participate boolean false
+d-i grub-installer/only_debian boolean true
+d-i grub-installer/with_other_os boolean false
+d-i grub-installer/bootdev string @DISK@
+d-i finish-install/reboot_in_progress note
+
+# NetBird from the stick (make-installer.sh puts a verified package at /efdi on the ISO): installed here so the first boot does not depend on
+# pkgs.netbird.io; the join itself stays at the first boot (make-installer.sh --join). Without the file
+# (PXE, or --no-netbird-package) the first boot downloads it as before.
+d-i preseed/late_command string \
+    in-target install -d -m 0700 -o debian -g debian /home/debian/.ssh; \
+    echo '@SSH_PUBKEY@' > /target/home/debian/.ssh/authorized_keys; \
+    in-target chown debian:debian /home/debian/.ssh/authorized_keys; chmod 600 /target/home/debian/.ssh/authorized_keys; \
+    echo 'debian ALL=(ALL) NOPASSWD:ALL' > /target/etc/sudoers.d/90-efdi; chmod 440 /target/etc/sudoers.d/90-efdi; \
+    echo 'PasswordAuthentication no' > /target/etc/ssh/sshd_config.d/10-efdi.conf; \
+    printf 'net.ipv6.conf.all.disable_ipv6 = 1\nnet.ipv6.conf.default.disable_ipv6 = 1\nnet.ipv6.conf.lo.disable_ipv6 = 1\n' > /target/etc/sysctl.d/99-disable-ipv6.conf; \
+    printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' > /target/etc/apt/apt.conf.d/20auto-upgrades; \
+    cp /tmp/efdi-net-wait /target/var/log/efdi-install-net.log 2>/dev/null; \
+    echo '@WIRED_B64@' | base64 -d > /tmp/wired-dhcp.sh; sh /tmp/wired-dhcp.sh; \
+    [ ! -s /tmp/efdi-dns-fallback ] || printf '\n# install: the DHCP DNS could not resolve the mirror, these did (net-wait.sh)\nstatic domain_name_servers=%s\n' "$(cat /tmp/efdi-dns-fallback)" >> /target/etc/dhcpcd.conf; \
+    [ ! -e /tmp/efdi-offline ] || { sed -i 's/^deb cdrom:/# deb cdrom:/' /target/etc/apt/sources.list; k=/usr/share/keyrings/debian-archive-keyring.pgp; [ -f /target$k ] || k=/usr/share/keyrings/debian-archive-keyring.gpg; printf 'Types: deb\nURIs: http://deb.debian.org/debian\nSuites: trixie trixie-updates\nComponents: main non-free-firmware\nSigned-By: %s\n\nTypes: deb\nURIs: http://security.debian.org/debian-security\nSuites: trixie-security\nComponents: main non-free-firmware\nSigned-By: %s\n' $k $k > /target/etc/apt/sources.list.d/debian.sources; }; \
+    [ ! -f /cdrom/efdi/netbird.deb ] || { install -d -m 0755 /target/var/cache/efdi /target/usr/share/keyrings; cp /cdrom/efdi/netbird.deb /target/var/cache/efdi/netbird.deb; cp /cdrom/efdi/netbird-archive-keyring.asc /target/usr/share/keyrings/netbird-archive-keyring.asc; echo 'deb [signed-by=/usr/share/keyrings/netbird-archive-keyring.asc] https://pkgs.netbird.io/debian stable main' > /target/etc/apt/sources.list.d/netbird.list; in-target apt-get install -y /var/cache/efdi/netbird.deb > /target/var/log/efdi-netbird-install.log 2>&1 || echo 'first boot: the NetBird package from the stick did not install; the first boot downloads it' > /dev/console; rm -f /target/var/cache/efdi/netbird.deb; }; \
+    @PROXY_STEP@@JOIN_STEP@echo "$(cat /target/etc/hostname) provisioned by @LABEL@ installer" > /target/etc/motd; \
+    touch /tmp/efdi-done
